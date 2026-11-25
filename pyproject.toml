@@ -1,0 +1,21 @@
+[project]
+name = "pooladvice"
+version = "1.0.0"
+description = "Skill-aware shot advice and win prediction for 8-ball pool (COMP 576 project)"
+requires-python = ">=3.10"
+dependencies = [
+    "pooltool-billiards==0.6.0",
+    "torch>=2.5",
+    "numpy>=2.0",
+    "matplotlib>=3.9",
+]
+
+[project.optional-dependencies]
+notebooks = ["jupyter", "nbconvert"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["pooladvice"]
