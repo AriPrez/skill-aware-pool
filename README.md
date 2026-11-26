@@ -64,7 +64,8 @@ poster/              the poster
 report/              the final report (LaTeX, IEEE format)
 ```
 
-`data/`, `results/` and `scripts/` each have a short README with the file formats and what produces them.
+`pooladvice/` has a README with the main functions of each module and short examples. `data/`, `results/` and
+`scripts/` each have a short README with the file formats and what produces them.
 `figures/` has one showing every figure, including the training loss curves and the loss formula.
 
 **How a table is labelled.** For the player to shoot, `sim.list_candidates` keeps the 8 easiest unobstructed
