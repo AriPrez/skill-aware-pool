@@ -8,6 +8,10 @@
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \usepackage{cite}
+% IEEEtran writes "Abstract---"; use a colon instead
+\makeatletter
+\def\abstract{\normalfont\@IEEEabskeysecsize\bfseries\textit{\abstractname}:\ \relax\@IEEEgobbleleadPARNLSP}
+\makeatother
 
 \graphicspath{{../figures/}}
 \definecolor{ink}{HTML}{11224A}
@@ -267,12 +271,12 @@ learning rate with maximum $10^{-3}$, batches of 256 and 40 epochs, and keep the
 loss. Every network is trained with 3 seeds; one run takes 4 to 15 minutes on a laptop.
 
 \subsection{Baselines}
-\textbf{Random}: a random candidate. \textbf{Geometric heuristic}: the candidate with the widest angular tolerance,
-at the speed that works best on the training set (the slowest), which is what a careful human might do.
-\textbf{Logistic regression}: on the candidate features crossed with the skill (shot) and on a hand-made game
-summary (win: skills, balls left per player, ball in hand). \textbf{Simulator search}: the labelling procedure
-itself, our upper reference. For win prediction we also use the \textbf{base rate} (always predict the training win
-rate) and a \textbf{skill matchup} model (smoothed win rate of each pair of skill levels).
+The weakest baseline picks a random candidate. The geometric heuristic picks the candidate with the widest angular
+tolerance, at the speed that works best on the training set (the slowest), which is roughly what a careful human
+would do. A logistic regression uses the candidate features crossed with the skill for shots, and a hand-made game
+summary (skills, balls left per player, ball in hand) for wins. The simulator search, i.e. the labelling procedure
+itself, is our upper reference. For win prediction we also compare with the base rate (always predict the training
+win rate) and a skill matchup model (the smoothed win rate of each pair of skill levels).
 
 \subsection{Evaluation}
 \emph{Advice success}: for each test table and skill, the model picks the candidate with the highest predicted
@@ -284,25 +288,25 @@ seed played twice with sides swapped.
 
 \subsection{Experiments that did not work or were dropped}
 \label{sec:failed}
-\textbf{A geometric graph network.} We expected explicit geometry to help, so we built a message-passing
+We expected explicit geometry to help, so we first built a message-passing
 network~\cite{gilmer2017} on a graph of the 16 balls and 6 pockets whose edges carry the displacement, the distance
 and the line-of-sight clearance between nodes (552k parameters). It trained 3.5 times slower (32 minutes) and its
 advice was worse than the Set Transformer's (30.0 / 58.7 / 79.8\,\% vs 30.2 / 59.6 / 81.8\,\% for beginner /
 intermediate / expert, seed 0). We dropped it.
 
-\textbf{Win prediction on the fixed test split.} Our first win results were negative: on the 32 test games every
+Our first win prediction results were negative: on the 32 test games every
 network had a higher log loss (0.76--0.81) than the base rate (0.689), and was over-confident (expected calibration
 error 0.14--0.17). Temperature scaling~\cite{guo2017} did not fix it (Set Transformer: 0.749). Even the skill
 matchup model, which only looks at the two skill levels, scored 0.770 on these 32 games. With about 3 games per
 pairing of skills, the test split was simply too small to measure win prediction, so we switched to 5-fold
 cross-validation over all 325 games (Section~\ref{sec:win}).
 
-\textbf{Single game outcomes as win labels.} Even with cross-validation, a network trained on game outcomes barely
-beats logistic regression. Fig.~\ref{fig:loss} shows why: the win head memorises the training outcomes (its
+Even with cross-validation, a network trained on single game outcomes barely beats
+logistic regression. Fig.~\ref{fig:loss} shows why: the win head memorises the training outcomes (its
 training loss keeps falling) while its validation loss rises after a few epochs, above the base rate for the MLP
 and the CNN. We replaced the label by a softer one (Section~\ref{sec:win}).
 
-\textbf{Smaller changes.} A continuous skill input (log noise parameters instead of one-hot) gave the same advice on
+Two smaller changes did not help much. A continuous skill input (log noise parameters instead of one-hot) gave the same advice on
 the three trained levels (30.3 / 59.9 / 82.4\,\%) and only slightly better advice for unseen levels. A shot head
 without the skill input (``skill-agnostic'') chooses shots almost as well as the skill-aware one, which forced us to
 measure the value of skill more carefully (Section~\ref{sec:skill}).
@@ -417,7 +421,8 @@ brackets, points lost compared with advice for the shooter's own skill.}
 \label{fig:skill}
 \end{figure}
 
-\textbf{Skill levels never seen in training.} We labelled the test tables for four new levels: a novice (twice as
+To test whether the network understands skill or only memorises three levels, we labelled the test tables for
+four levels never seen in training: a novice (twice as
 noisy as a beginner), two levels halfway between ours, and a professional (half as noisy as an expert).
 Table~\ref{tab:unseen} shows that the Set Transformer, given the nearest trained level, stays 5 to 11\pp\ above the
 heuristic and matches the search for the weaker players. For a professional the search is clearly better (91.3 vs
@@ -485,22 +490,19 @@ regression: only with rollout labels, and by a small margin. Two results surpris
 than we feared (4 replays are as good as 16), and the main obstacle for win prediction was the evaluation (a 32-game
 test set) and the label, not the network.
 
-\textbf{What the model choices changed.} Treating the table as a set mattered more than model size: DeepSets and
+Treating the table as a set mattered more than model size: DeepSets and
 the Set Transformer beat the MLP by up to 6\pp\ for experts with fewer or similar parameters, and the geometric
-graph network did not beat them despite hand-built line-of-sight features. Evaluating advice with fresh replays and
+graph network did not beat them despite hand-built line-of-sight features. The evaluation protocol mattered as
+much as the models. Evaluating advice with fresh replays and
 paired comparisons was essential: scoring the search on its own labels would have overstated it, and without
 paired comparisons the differences between set models would have been hidden in table-to-table variance. Shared
-heads let one model answer both questions for any skill in one pass.
-
-\textbf{What is new.} To our knowledge this is the first system that conditions pool shot advice and win
+heads let one model answer both questions for any skill in one pass. To our knowledge this is the first system that conditions pool shot advice and win
 probabilities on the player's own skill, and the first comparison of set models, CNNs and flat networks on pool
 tables. The full-game results show that the advice carries over from single shots to winning games.
 
 \textbf{Implications.} A cheap network can stand in for an expensive, noise-aware simulator search, and noisy
 simulated labels are enough to train it. The same recipe (simulate with the agent's own noise, then distil) applies
-to other settings where one must act under one's own imprecision.
-
-\textbf{Limitations.} Gaussian noise is a stand-in for how humans miss; real beginners also misjudge the table. The
+to other settings where one must act under one's own imprecision. These conclusions have clear limits. Gaussian noise is a stand-in for how humans miss; real beginners also misjudge the table. The
 rules are simplified, every result is in simulation, and our labels only value pocketing the current ball, not
 position for the next shot.
 
