@@ -226,7 +226,55 @@ def fig_example():
           f"expert shot: expert {fr[i, 2, px]:.0%}, beginner {fr[i, 0, px]:.0%}")
 
 
+def fig_training():
+    """Validation loss of both heads during training, with the loss being minimised."""
+    archs = [("MLP", "MLP", MUTED), ("CNN", "CNN", SKC[1]), ("DeepSets", "DeepSets", INK), ("SetTransformer", "Set Transformer", ACCENT)]
+    D, _ = ds.load()
+    val = D["split"] == "val"
+    bce = lambda p, y: float(np.mean(-y * np.log(p) - (1 - y) * np.log(1 - p)))
+    y = D["labels"][val]
+    y = np.clip(y[np.broadcast_to(D["mask"][val][:, None, :], y.shape)], 1e-7, 1 - 1e-7)
+    floor = bce(y, y)  # entropy of the soft labels: the lowest loss any model can reach
+    base = bce(D["win"][D["split"] == "train"].mean(), D["win"][val])  # always predict the training win rate
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 5.2), sharex=True)
+    for ax, key, title in [(axes[0], "val_cand", "Shot head"), (axes[1], "val_win", "Win head")]:
+        for arch, label, color in archs:
+            H = [json.load(open(f))["hist"] for f in sorted(glob.glob(f"results/preds/{arch}_f1.0_s*.json"))]
+            L = np.array([[h[key] for h in run] for run in H])
+            ep = np.arange(1, L.shape[1] + 1)
+            light = 0.8 * np.ones(3) + 0.2 * np.array(matplotlib.colors.to_rgb(color))  # 20 % tint on white
+            ax.fill_between(ep, L.min(0), L.max(0), color=light, lw=0)
+            ax.plot(ep, L.mean(0), color=color, lw=2.4 if arch == "SetTransformer" else 1.8, label=label)
+        ax.set_title(title, loc="left", fontsize=18, color=INK, fontweight="bold")
+        ax.set_xlabel("Epoch")
+        ax.set_xlim(1, 40)
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("Validation loss (BCE)")
+
+    axes[0].axhline(floor, color=INK2, lw=1.3, ls=":")
+    axes[0].text(40, floor - 0.004, "label noise floor", ha="right", va="top", fontsize=13.5, color=INK2)
+    axes[0].set_ylim(floor - 0.03, 0.66)
+
+    axes[1].axhline(base, color=INK2, lw=1.3, ls="--")
+    axes[1].text(40, base - 0.008, "base rate", ha="right", va="top", fontsize=13.5, color=INK2)
+    axes[1].set_ylim(0.58, 1.0)
+    axes[1].text(18.5, 0.975, "MLP and CNN go up to 4.3", va="top", fontsize=13.5, color=INK2)
+    axes[0].legend(loc="upper right", fontsize=14, handlelength=1.4)
+
+    fig.text(0.0, 1.13, r"$\mathcal{L} \;=\; \mathrm{BCE}(\hat{w},\, w) \;+\; \frac{1}{|M|}\sum_{k=1}^{3}\;\sum_{i \in M}"
+             r"\mathrm{BCE}(\hat{s}_{k,i},\, y_{k,i})$" "        "
+             r"$\mathrm{BCE}(p, y) = -\,y \log p \,-\, (1-y)\log(1-p)$", fontsize=19, color=INK, va="bottom")
+    fig.text(0.0, 1.0, r"$\hat{w}, \hat{s}$: predicted probabilities.   $w$: did the shooter win (0/1).   $y_{k,i}$: success rate of candidate $i$ over 16 replays "
+             r"at skill $k$.   $M$: the table's candidates, for 3 skills." "\n"
+             "AdamW, one-cycle learning rate (max 1e-3), 40 epochs, batch 256, 4x mirror augmentation. "
+             "Kept epoch: lowest validation loss. Mean of 3 seeds, band = min to max.",
+             fontsize=13.5, color=INK2, va="bottom", linespacing=1.5)
+    fig.tight_layout()
+    save(fig, "training_loss")
+
+
 if __name__ == "__main__":
-    for f in [fig_pilot, fig_advice, fig_skill, fig_learning, fig_speed, fig_example]:
+    for f in [fig_pilot, fig_advice, fig_skill, fig_learning, fig_speed, fig_example, fig_training]:
         f()
     print("figures written to", OUT)
