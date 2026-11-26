@@ -61,6 +61,7 @@ results/             predictions, model weights and metrics (JSON) behind the po
   followup/          full games, rollout win labels, unseen skill levels, extra training runs
 figures/             poster figures (scripts/13_figures.py)
 poster/              the poster
+report/              the final report (LaTeX, IEEE format)
 ```
 
 `data/`, `results/` and `scripts/` each have a short README with the file formats and what produces them.

@@ -100,6 +100,30 @@ def fig_advice():
     save(fig, "advice")
 
 
+def fig_advice_compact():
+    """Same numbers as fig_advice, as a dot plot that fits one column of the report."""
+    A = M["advice"]
+    order = [k for k in NAMES if k in A]
+    fig, ax = plt.subplots(figsize=(6.4, 4.6))
+    for i, k in enumerate(order):
+        y = len(order) - 1 - i
+        ax.plot([100 * A[k][s][0] for s in SK], [y] * 3, color=GRID, lw=1.2, zorder=1)
+        for j in range(3):
+            m, e = A[k][SK[j]]
+            ax.errorbar(100 * m, y, xerr=100 * e if e > 0 else None, fmt="o", ms=10, color=SKC[j],
+                        mec="white", mew=1.5, ecolor=INK2, elinewidth=1.2, capsize=2.5, zorder=3)
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels([NAMES[k] for k in order][::-1])
+    bold_set_transformer(ax)
+    ax.set_xlabel("Success of the recommended shot (%)")
+    ax.set_xlim(10, 92)
+    ax.set_ylim(-0.6, len(order) - 0.4)
+    ax.grid(axis="y", visible=False)
+    ax.legend([plt.Line2D([], [], marker="o", ls="", ms=10, color=c, mec="white") for c in SKC], SKN,
+              loc="lower center", bbox_to_anchor=(0.4, 1.0), ncol=3, fontsize=15, handletextpad=0.2)
+    save(fig, "advice_compact")
+
+
 def fig_skill():
     S = np.array(json.load(open("results/skill_analysis.json"))["all"]["success"]) * 100
     loss = S - np.diag(S)[:, None]
@@ -226,10 +250,10 @@ def fig_example():
           f"expert shot: expert {fr[i, 2, px]:.0%}, beginner {fr[i, 0, px]:.0%}")
 
 
-def fig_training():
-    """Loss of both heads during training, with the loss being minimised.
+def fig_training(header=True):
+    """Loss of both heads during training, with the loss being minimised written above (header).
     Validation loss of the 12 main runs; training loss from a rerun of the Set Transformer (seed 0)
-    that also logged it (results/train_curve/)."""
+    that also logged it (results/train_curve/). Without the header (for the report) -> training_loss_curves."""
     archs = [("MLP", "MLP", MUTED), ("CNN", "CNN", SKC[1]), ("DeepSets", "DeepSets", INK), ("SetTransformer", "Set Transformer", ACCENT)]
     D, _ = ds.load()
     val = D["split"] == "val"
@@ -269,6 +293,10 @@ def fig_training():
     axes[1].text(18.5, 0.975, "MLP and CNN go up to 4.3", va="top", fontsize=13.5, color=INK2)
     axes[0].legend(loc="upper right", fontsize=14, handlelength=1.4)
 
+    if not header:
+        fig.tight_layout()
+        save(fig, "training_loss_curves")
+        return
     fig.text(0.0, 1.20, r"$\mathcal{L} \;=\; \mathrm{BCE}(\hat{w},\, w) \;+\; \frac{1}{|M|}\sum_{k=1}^{3}\;\sum_{i \in M}"
              r"\mathrm{BCE}(\hat{s}_{k,i},\, y_{k,i})$" "        "
              r"$\mathrm{BCE}(p, y) = -\,y \log p \,-\, (1-y)\log(1-p)$", fontsize=19, color=INK, va="bottom")
@@ -283,6 +311,7 @@ def fig_training():
 
 
 if __name__ == "__main__":
-    for f in [fig_pilot, fig_advice, fig_skill, fig_learning, fig_speed, fig_example, fig_training]:
+    for f in [fig_pilot, fig_advice, fig_advice_compact, fig_skill, fig_learning, fig_speed, fig_example, fig_training,
+              lambda: fig_training(header=False)]:
         f()
     print("figures written to", OUT)
