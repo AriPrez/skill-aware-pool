@@ -63,6 +63,8 @@ figures/             poster figures (scripts/13_figures.py)
 poster/              the poster
 ```
 
+`data/`, `results/` and `scripts/` each have a short README with the file formats and what produces them.
+
 **How a table is labelled.** For the player to shoot, `sim.list_candidates` keeps the 8 easiest unobstructed
 ball-pocket pairs (largest angular tolerance) at 3 speeds, so up to 24 candidates. `sim.search` replays each
 candidate 16 times with the noise of each skill level; the success rate is the label. A shot succeeds if the
