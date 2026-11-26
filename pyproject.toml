@@ -2,7 +2,7 @@
 name = "pooladvice"
 version = "1.0.0"
 description = "Skill-aware shot advice and win prediction for 8-ball pool (COMP 576 project)"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 dependencies = [
     "pooltool-billiards==0.6.0",
     "torch>=2.5",

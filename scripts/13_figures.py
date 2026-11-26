@@ -227,7 +227,9 @@ def fig_example():
 
 
 def fig_training():
-    """Validation loss of both heads during training, with the loss being minimised."""
+    """Loss of both heads during training, with the loss being minimised.
+    Validation loss of the 12 main runs; training loss from a rerun of the Set Transformer (seed 0)
+    that also logged it (results/train_curve/)."""
     archs = [("MLP", "MLP", MUTED), ("CNN", "CNN", SKC[1]), ("DeepSets", "DeepSets", INK), ("SetTransformer", "Set Transformer", ACCENT)]
     D, _ = ds.load()
     val = D["split"] == "val"
@@ -246,11 +248,16 @@ def fig_training():
             light = 0.8 * np.ones(3) + 0.2 * np.array(matplotlib.colors.to_rgb(color))  # 20 % tint on white
             ax.fill_between(ep, L.min(0), L.max(0), color=light, lw=0)
             ax.plot(ep, L.mean(0), color=color, lw=2.4 if arch == "SetTransformer" else 1.8, label=label)
+        rerun = "results/train_curve/preds/SetTransformer_f1.0_s0.json"
+        if os.path.exists(rerun):
+            T = [h[key.replace("val", "train")] for h in json.load(open(rerun))["hist"]]
+            ax.plot(np.arange(1, len(T) + 1), T, color=ACCENT, lw=1.8, ls=(0, (4, 2)),
+                    label="Set Transformer, training loss")
         ax.set_title(title, loc="left", fontsize=18, color=INK, fontweight="bold")
         ax.set_xlabel("Epoch")
         ax.set_xlim(1, 40)
         ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("Validation loss (BCE)")
+    axes[0].set_ylabel("Loss (BCE)")
 
     axes[0].axhline(floor, color=INK2, lw=1.3, ls=":")
     axes[0].text(40, floor - 0.004, "label noise floor", ha="right", va="top", fontsize=13.5, color=INK2)
@@ -258,17 +265,18 @@ def fig_training():
 
     axes[1].axhline(base, color=INK2, lw=1.3, ls="--")
     axes[1].text(40, base - 0.008, "base rate", ha="right", va="top", fontsize=13.5, color=INK2)
-    axes[1].set_ylim(0.58, 1.0)
+    axes[1].set_ylim(0.35, 1.0)
     axes[1].text(18.5, 0.975, "MLP and CNN go up to 4.3", va="top", fontsize=13.5, color=INK2)
     axes[0].legend(loc="upper right", fontsize=14, handlelength=1.4)
 
-    fig.text(0.0, 1.13, r"$\mathcal{L} \;=\; \mathrm{BCE}(\hat{w},\, w) \;+\; \frac{1}{|M|}\sum_{k=1}^{3}\;\sum_{i \in M}"
+    fig.text(0.0, 1.20, r"$\mathcal{L} \;=\; \mathrm{BCE}(\hat{w},\, w) \;+\; \frac{1}{|M|}\sum_{k=1}^{3}\;\sum_{i \in M}"
              r"\mathrm{BCE}(\hat{s}_{k,i},\, y_{k,i})$" "        "
              r"$\mathrm{BCE}(p, y) = -\,y \log p \,-\, (1-y)\log(1-p)$", fontsize=19, color=INK, va="bottom")
     fig.text(0.0, 1.0, r"$\hat{w}, \hat{s}$: predicted probabilities.   $w$: did the shooter win (0/1).   $y_{k,i}$: success rate of candidate $i$ over 16 replays "
              r"at skill $k$.   $M$: the table's candidates, for 3 skills." "\n"
              "AdamW, one-cycle learning rate (max 1e-3), 40 epochs, batch 256, 4x mirror augmentation. "
-             "Kept epoch: lowest validation loss. Mean of 3 seeds, band = min to max.",
+             "Kept epoch: lowest validation loss.\nSolid: validation loss, mean of 3 seeds (band = min to max). "
+             "Dashed: training loss of one Set Transformer run.",
              fontsize=13.5, color=INK2, va="bottom", linespacing=1.5)
     fig.tight_layout()
     save(fig, "training_loss")

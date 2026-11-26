@@ -53,3 +53,8 @@ Experiments added after the first results, summarised by `12_followup_summary.py
 | `preds/` | `04_train.py --out results/followup` | extra runs (label noise, seeds 3-4, continuous skill, CV folds, rollout win labels) |
 
 The weights of the follow-up runs are not kept (they are in `.gitignore`).
+
+## train_curve/
+
+A rerun of the Set Transformer (seed 0) that also logs the training loss at each epoch (the main runs only
+logged the validation loss). Used by the `training_loss` figure. Its weights are not kept.

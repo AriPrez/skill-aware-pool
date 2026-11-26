@@ -27,7 +27,7 @@ Success of the recommended shot on 554 test tables, scored with 16 fresh replays
 
 ## Setup
 
-Python 3.10 or newer.
+Python 3.10 to 3.13 (pooltool 0.6.0 does not install on newer versions).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -64,6 +64,7 @@ poster/              the poster
 ```
 
 `data/`, `results/` and `scripts/` each have a short README with the file formats and what produces them.
+`figures/` has one showing every figure, including the training loss curves and the loss formula.
 
 **How a table is labelled.** For the player to shoot, `sim.list_candidates` keeps the 8 easiest unobstructed
 ball-pocket pairs (largest angular tolerance) at 3 speeds, so up to 24 candidates. `sim.search` replays each

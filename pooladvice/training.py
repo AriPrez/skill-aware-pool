@@ -140,12 +140,17 @@ def train(arch="SetTransformer", seed=0, skill_aware=True, frac=1.0, epochs=40, 
     t0 = time.time()
     for ep in range(epochs):
         model.train()
+        run, n_seen = np.zeros(2), 0
         for B in batches(TR, 256, True):
             lw, lc = losses(*forward(B), B)
             opt.zero_grad()
             (lw + lc).backward()
             opt.step()
             sched.step()
+            k = B["balls"].shape[0]
+            run += [lw.item() * k, lc.item() * k]
+            n_seen += k
+        tl = run / n_seen
         model.eval()
         with torch.no_grad():
             tot, n = np.zeros(2), 0
@@ -155,7 +160,7 @@ def train(arch="SetTransformer", seed=0, skill_aware=True, frac=1.0, epochs=40, 
                 tot += [lw.item() * k, lc.item() * k]
                 n += k
             vl = tot / n
-        hist.append(dict(epoch=ep, val_win=vl[0], val_cand=vl[1]))
+        hist.append(dict(epoch=ep, train_win=tl[0], train_cand=tl[1], val_win=vl[0], val_cand=vl[1]))
         if vl.sum() < best:
             best = vl.sum()
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
