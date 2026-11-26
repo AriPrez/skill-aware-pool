@@ -1,6 +1,6 @@
 """Simulate and label the dataset: one pickle per game in data/games/.
 
-    python scripts/02_generate_games.py 325        # ~10 h on 8 cores
+    python scripts/02_generate_games.py 325        # ~2 h on 8 cores (~20 CPU hours)
 
 Game g is played between the skill pair g % 9 with seed 10000 + g. Games ending in 0 are
 test games (they also get a second, independent set of labels), games ending in 1 are validation.

@@ -94,7 +94,7 @@ score advice, so the simulator search is not scored on the same noise it used to
 `scripts/run_all.sh` lists every command in order. Main steps:
 
 ```bash
-python scripts/02_generate_games.py 325             # dataset, ~2 h on 8 cores
+python scripts/02_generate_games.py 325             # dataset, ~2 h on 8 cores (~20 CPU hours)
 python scripts/03_baselines.py
 python scripts/04_train.py --arch SetTransformer --seed 0   # one of 27 runs, 5-17 min each
 python scripts/05_evaluate.py                       # -> results/metrics.json
