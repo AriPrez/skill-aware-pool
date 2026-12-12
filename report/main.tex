@@ -46,11 +46,11 @@ precisely. We built a system that looks at a pool table and at how precise the p
 this player is most likely to make and estimates their chance of winning the game. No such dataset exists, so we
 generated one: 325 games of 8-ball between simulated players of three skill levels, played in a physics simulator.
 Every possible shot on each of the 5,757 tables was replayed 16 times with each player's execution noise, which
-gives its success rate. This search is accurate but slow (5.6\,s per table). We trained neural networks to imitate
+gives its success rate. This search is accurate but slow (5.6\,s per table for the three skills). We trained neural networks to imitate
 it, comparing four ways of reading the table: as a flat vector, as an unordered set of balls (DeepSets, Set
 Transformer) and as an image (CNN). The best network, a Set Transformer, recommends shots that go in 7 to 10
-percentage points more often than a geometric rule of thumb, recovers 85\,\% of the search's gain, runs 16,000
-times faster (0.36\,ms), and wins 56--59\,\% of full games against the rule of thumb. Telling the network the
+percentage points more often than a geometric rule of thumb, recovers 85\,\% of the search's gain, gives its advice in 0.36\,ms,
+16,000 times faster than labelling a table with the search, and wins 56--59\,\% of full games against the rule of thumb. Telling the network the
 player's skill makes its success estimates 2.5 times more accurate, but changes the recommended shot only on
 about 20\,\% of tables. Predicting the winner is harder: the network only beats a logistic regression once it is
 trained on simulated game endings instead of single game outcomes.
@@ -178,12 +178,12 @@ ball to the target and from the target to the pocket is free. We keep the 8 pair
 and try each at 3 speeds (1.5, 2.5 and 4\,m/s), for up to 24 candidates. Each candidate is replayed 16 times with
 the noise of each skill level. A replay succeeds if the cue ball hits the target first, the target drops in the
 chosen pocket, and neither the cue ball nor the 8-ball (unless it is the target) is pocketed. The success rate over
-the 16 replays is the label: up to $24 \times 3 \times 16 = 1{,}152$ simulated shots per table, 5.6\,s on one CPU
-thread. The player then plays the candidate with the highest label for their skill; this is the \emph{simulator
+the 16 replays is the label: up to $24 \times 3 \times 16 = 1{,}152$ simulated shots per table, about 1.9\,s per
+skill (5.6\,s for all three) on one CPU thread. The player then plays the candidate with the highest label for their skill; this is the \emph{simulator
 search}. Each table also gets a win label: 1 if the player about to shoot eventually wins the game.
 
 Players of every pair of skill levels play each other (9 pairings), and every table before a shot is recorded. We
-generated 325 games (5,757 tables) in 2.2\,h on 8 cores, about 20 CPU-hours. 87\,\% of tables have at least one
+generated 325 games (5,757 tables) in about 2.2\,h on 8 cores. 87\,\% of tables have at least one
 candidate, with 8.9 on average. Our proposal targeted 20,000 tables; we stopped at 5,757 because labelling made the
 laptop we used unusable for long periods, and Section~\ref{sec:data-eff} shows that more data would have helped
 little.
@@ -201,9 +201,8 @@ symmetries (left--right and top--bottom), remapping the pockets and the aim angl
 \subsection{Inputs}
 Each ball is described by 8 numbers: its position (scaled to $[0,1]$), whether it is on the table, and a one-hot
 type (cue, own group, opponent's group, 8-ball, open table). The order of balls is fixed by their number, but the
-table really is an unordered set. Each candidate has 22 features: target and cue ball positions, pocket (one-hot and
-position), speed (one-hot), angular tolerance, cut angle, distances, whether the target is the 8-ball and the aim
-direction. The context holds the skills of both players (one-hot), ball in hand and open table.
+table really is an unordered set; pocketed balls are masked out by the set encoders. The context holds the skills of
+both players (one-hot), ball in hand and open table. Candidate shots are described in Section~\ref{sec:cand}.
 
 \subsection{Architecture}
 Every model has the same structure (Fig.~\ref{fig:arch}): a \emph{table encoder} produces a 128-dimensional table
@@ -224,6 +223,27 @@ channels, four convolution layers and three max-pools (416k).
 The set models are invariant to the order of the balls by construction; the MLP must learn it, and the CNN sees
 positions only through pixels.
 
+\subsection{Encoding candidate shots and variable candidate sets}
+\label{sec:cand}
+Each candidate $i$ is a 22-dimensional vector $x_i$ computed from the simulator's geometry: the target and cue ball
+positions (4 numbers, scaled to $[0,1]$), the pocket as a one-hot over the 6 pockets and as a position (8), the
+speed as a one-hot over the 3 speeds (3), the angular tolerance (degrees$/10$) and the cut angle (degrees$/90$), the
+cue--target and target--pocket distances in metres (2), a flag for the 8-ball (1), and the aim direction as
+$(\cos\varphi, \sin\varphi)$ (2). Mirror augmentation remaps the pocket index and the aim angle. One linear layer,
+shared by all candidates, embeds $x_i$ into $e_i \in \mathbb{R}^{128}$.
+
+The shot head is a single MLP (two hidden layers of 128, GELU) applied to $[g_i, e_i, k]$, where $k$ is the
+shooter's skill (one-hot) and $g_i$ is the table information given to candidate $i$. For the MLP, DeepSets and CNN,
+$g_i = h$, the same table vector for every candidate. For the Set Transformer, $e_i$ is used as a query in one
+attention block over the ball embeddings, so $g_i$ summarises the balls that matter for this particular shot.
+Because the same weights score every candidate, the head does not depend on how many candidates there are or in
+which order they are listed: it is applied to each element of the set and scores candidates independently
+(a pointwise model). To batch tables, each candidate list is padded to 24 rows with a binary mask. Padded rows are
+left out of the loss (Eq.~\eqref{eq:loss}) and set to $-\infty$ before the $\arg\max$ that picks the recommended
+shot. The 13\,\% of tables without any legal candidate contribute only to the win loss and are not scored for
+advice. A listwise ranking loss over each candidate set~\cite{cao2007} was a stretch goal of our proposal that we
+did not implement; Section~\ref{sec:data-eff} suggests that the pointwise loss is not what limits the advice.
+
 \begin{figure}[t]
 \centering
 \resizebox{\columnwidth}{!}{%
@@ -235,10 +255,10 @@ positions only through pixels.
   arr/.style={-{Stealth[length=5pt]}, ink2, thick}]
 \node[box] (ctx) at (0, 2.4) {Context: both skills,\\ball in hand, open table};
 \node[box] (balls) at (0, 0) {Table: 16 balls\\$\times$ 8 features};
-\node[box] (cand) at (0, -2.6) {Candidate shot $i$ (22 feat.)\\+ shooter skill $k$};
+\node[box] (cand) at (0, -2.6) {Candidates $i = 1..N$, $N \le 24$\\(22 feat., padded + mask)\\+ shooter skill $k$};
 \node[enc] (enc) at (3.9, 0) {\textbf{Table encoder}\\[2pt]MLP, DeepSets,\\Set Transformer\\or CNN};
 \node[head] (win) at (7.2, 1.2) {\textbf{Win head}\\MLP};
-\node[head] (shot) at (7.2, -1.2) {\textbf{Shot head}\\MLP};
+\node[head] (shot) at (7.2, -1.2) {\textbf{Shot head}\\shared MLP,\\per candidate};
 \node[right=2mm of win, text=ink] {\large $\hat w$};
 \node[right=2mm of shot, text=ink] {\large $\hat s_{k,i}$};
 \draw[arr] (balls) -- (enc);
@@ -252,23 +272,25 @@ positions only through pixels.
 \end{tikzpicture}}
 \caption{All models share this structure. The encoder turns the balls into a table vector $h$. The win head
 outputs $\hat w$, the probability that the shooter wins; the shot head outputs $\hat s_{k,i}$, the probability that
-candidate $i$ goes in for a player of skill $k$, and runs for all 24 candidates and 3 skills.}
+candidate $i$ goes in for a player of skill $k$. The same shot head scores every candidate; padded rows are
+masked (Section~\ref{sec:cand}).}
 \label{fig:arch}
 \end{figure}
 
 \subsection{Training objective}
 Both heads are trained jointly with binary cross-entropy on soft labels:
 \begin{equation}
-\mathcal{L} = \mathrm{BCE}(\hat w, w) + \frac{1}{|M|}\sum_{k=1}^{3}\sum_{i \in M}
+\mathcal{L} = \mathrm{BCE}(\hat w, w) + \frac{1}{3|M|}\sum_{k=1}^{3}\sum_{i \in M}
 \mathrm{BCE}(\hat s_{k,i}, y_{k,i}),
 \label{eq:loss}
 \end{equation}
 where $\mathrm{BCE}(p, y) = -y\log p - (1-y)\log(1-p)$, $w \in \{0,1\}$ is whether the shooter won,
 $y_{k,i} \in [0,1]$ is the success rate of candidate $i$ over 16 replays at skill $k$, and $M$ is the set of the
-table's valid candidates (each table contributes all three skills). With soft labels the minimum of the shot term
+table's valid (unmasked) candidates (each table contributes all three skills; in a batch, the shot term is
+averaged over all valid table--skill--candidate entries). With soft labels the minimum of the shot term
 is the entropy of the labels, not zero. We train with AdamW~\cite{adamw} (weight decay $10^{-4}$), a one-cycle
 learning rate with maximum $10^{-3}$, batches of 256 and 40 epochs, and keep the epoch with the lowest validation
-loss. Every network is trained with 3 seeds; one run takes 4 to 15 minutes on a laptop.
+loss. Every network is trained with 3 seeds; one run takes 2 to 15 minutes on a laptop.
 
 \subsection{Baselines}
 The weakest baseline picks a random candidate. The geometric heuristic picks the candidate with the widest angular
@@ -279,7 +301,8 @@ itself, is our upper reference. For win prediction we also compare with the base
 win rate) and a skill matchup model (the smoothed win rate of each pair of skill levels).
 
 \subsection{Evaluation}
-\emph{Advice success}: for each test table and skill, the model picks the candidate with the highest predicted
+\emph{Advice success}: for each of the 480 test tables that have at least one candidate (of 554) and each
+skill, the model picks the candidate with the highest predicted
 success, and we score it with that candidate's fresh label. We report the mean over tables and, for networks, the
 standard deviation over 3 seeds; comparisons are paired by table. \emph{Win prediction}: log loss on the real game
 outcome. \emph{Speed}: median time per table on one CPU thread, feature construction included. \emph{Full games}:
@@ -296,7 +319,8 @@ intermediate / expert, seed 0). We dropped it.
 
 Our first win prediction results were negative: on the 32 test games every
 network had a higher log loss (0.76--0.81) than the base rate (0.689), and was over-confident (expected calibration
-error 0.14--0.17). Temperature scaling~\cite{guo2017} did not fix it (Set Transformer: 0.749). Even the skill
+error 0.14--0.17). Temperature scaling~\cite{guo2017} fitted on the validation games did not fix it (Set Transformer: 0.752, mean
+of 3 seeds). Even the skill
 matchup model, which only looks at the two skill levels, scored 0.770 on these 32 games. With about 3 games per
 pairing of skills, the test split was simply too small to measure win prediction, so we switched to 5-fold
 cross-validation over all 325 games (Section~\ref{sec:win}).
@@ -328,26 +352,27 @@ epoch (around 10 for the Set Transformer).}
 \end{figure*}
 
 \subsection{Shot advice}
-Fig.~\ref{fig:advice} and Table~\ref{tab:advice} give the success of the recommended shot on the 554 test tables.
+Fig.~\ref{fig:advice} and Table~\ref{tab:advice} give the success of the recommended shot on the 480 test tables
+with at least one candidate.
 All learned models beat the geometric heuristic at every skill level. The Set Transformer is best among the
 networks: its shots go in 7.0, 10.1 and 10.1\pp\ more often than the heuristic's for beginner, intermediate and
-expert players (paired standard errors about 1\pp). On average it recovers 85\,\% of the search's gain over the
-heuristic. For beginners it even slightly exceeds the search (30.2 vs 29.3\,\%), probably because the search takes the
+expert players (paired standard errors about 1\pp). Summed over the three skills it recovers 85\,\% of the search's
+gain over the heuristic. For beginners it even slightly exceeds the search (30.2 vs 29.3\,\%), probably because the search takes the
 maximum of noisy 16-replay estimates, which favours lucky candidates, while the network averages over many
 similar tables. The two set models are close (DeepSets 30.4 / 59.2 / 80.9\,\%); with 5 seeds the Set Transformer's mean
-over skills is 57.1 $\pm$ 0.15\,\% against 56.7 $\pm$ 0.16\,\% for DeepSets. Both clearly beat the flat MLP (by 4.7
+over skills is 57.1 $\pm$ 0.15\,\% against 56.7 $\pm$ 0.16\,\% for DeepSets (mean $\pm$ SE over seeds). Both clearly beat the flat MLP (by 4.7
 and 5.6\pp\ for experts), which has to learn that ball order does not matter, and the CNN is in between.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{advice_compact.pdf}
-\caption{Success of the recommended shot on the 554 test tables, scored with 16 fresh replays. Error bars (SD over
+\caption{Success of the recommended shot on the 480 test tables with a candidate, scored with 16 fresh replays. Error bars (SD over
 3 seeds for networks, SE over tables for baselines) are mostly smaller than the dots.}
 \label{fig:advice}
 \end{figure}
 
 \begin{table}[t]
-\caption{Advice success (\%) on the test tables and time per table.}
+\caption{Advice success (\%) on the test tables and time per table for one skill (one CPU thread).}
 \label{tab:advice}
 \centering
 \footnotesize
@@ -364,21 +389,22 @@ CNN & 30.2 & 58.0 & 79.0 & 0.86 \\
 DeepSets & \textbf{30.4} & 59.2 & 80.9 & 0.11 \\
 Set Transformer & 30.2 & \textbf{59.6} & \textbf{81.8} & 0.36 \\
 \midrule
-Simulator search & 29.3 & 61.1 & 86.0 & 5,600 \\
+Simulator search & 29.3 & 61.1 & 86.0 & 1,900 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Speed}
-All networks are far below the 10\,ms budget (Table~\ref{tab:advice}). The Set Transformer takes 0.36\,ms per
-table on one CPU thread, against 5.6\,s for the search over three skills (1.9\,s for one), a factor of about
-16,000.
+All networks are far below the 10\,ms budget (Table~\ref{tab:advice}). For one skill, the Set Transformer takes
+0.36\,ms per table on one CPU thread (median, feature construction included). Labelling a table with the search
+for the three skills takes 5.6\,s, about 16,000 times longer; for the same single skill the search takes 1.9\,s, a
+factor of about 5,000. The search was timed on 25 test tables with 17.8 candidates on average.
 
 \subsection{Full games}
 Better single shots should win more games, but this is not guaranteed: our labels ignore where the cue ball stops.
 We played 960 full games between two players of the same skill, one following the Set Transformer and the other the
 heuristic. The network's player won 58.6\,\% of beginner games (95\,\% CI 53.6--63.6, 360 games), 56.3\,\% of
-intermediate games (50.7--62.0) and 59.0\,\% of expert games (53.7--64.3). The advice helps over a whole game, at
+intermediate games (50.7--62.0, 300 games) and 59.0\,\% of expert games (53.7--64.3, 300 games). The advice helps over a whole game, at
 every level.
 
 \subsection{Data efficiency and label noise}
@@ -422,15 +448,17 @@ brackets, points lost compared with advice for the shooter's own skill.}
 \end{figure}
 
 To test whether the network understands skill or only memorises three levels, we labelled the test tables for
-four levels never seen in training: a novice (twice as
-noisy as a beginner), two levels halfway between ours, and a professional (half as noisy as an expert).
-Table~\ref{tab:unseen} shows that the Set Transformer, given the nearest trained level, stays 5 to 11\pp\ above the
-heuristic and matches the search for the weaker players. For a professional the search is clearly better (91.3 vs
+four levels never seen in training: a novice (about twice a beginner's aim noise), two levels halfway between
+ours (geometric means), and a professional (about half an expert's aim noise). Each table gets two independent sets
+of 12 replays: the search chooses with one and every method is scored with the other. Table~\ref{tab:unseen} shows
+that the Set Transformer, using its prediction for the nearest trained level (the mean of the two neighbouring
+levels for the halfway levels), stays 5 to 11\pp\ above the heuristic and matches the search for the weaker players. For a professional the search is clearly better (91.3 vs
 85.2\,\%): the network has never seen such precise play. The continuous skill input narrows this gap only a little
 (86.4\,\%).
 
 \begin{table}[t]
-\caption{Advice success (\%) for skill levels never seen in training.}
+\caption{Advice success (\%) for skill levels never seen in training (test tables with a candidate, scored
+with 12 replays).}
 \label{tab:unseen}
 \centering
 \footnotesize
@@ -518,12 +546,17 @@ All code, the simulated dataset, trained models, every result behind this report
 number are available at \url{https://github.com/AriPrez/skill-aware-pool}.
 
 \section*{Group Member Roles}
-\todo{To be completed and confirmed by the team. Draft based on the proposal's plan and what we know of the final
-work.}
-\textbf{Ari Prezerowitz}: simulator and 8-ball rules, data generation and labelling, model architectures and
-training, the follow-up experiments (full games, rollouts, unseen skills), the code repository and the poster.
-\textbf{Yuri Ishitoya}: \todo{contributions}; final report.
-\textbf{Arjun Naik}: \todo{contributions}; code review and readability of the repository.
+We split the work along the seven steps of our proposal.
+\textbf{Yuri Ishitoya}: simulation and data pipeline, skill model and skill-dependence analysis (steps 1, 2 and 4):
+the 8-ball game and noisy shot execution on pooltool, candidate generation and labelling, the pilot that set the
+three noise levels, dataset generation and splits, and the analysis of how much advice depends on skill
+(Section~\ref{sec:skill}).
+\textbf{Ari Prezerowitz}: model architectures, training and skill-aware heads (steps 3, 4 and 6): the four table
+encoders, the shared win and shot heads with and without the skill input, and the training procedure.
+\textbf{Arjun Naik}: baselines, shot and win-probability evaluation, calibration and figures (steps 2 and 5): the
+geometric heuristic and logistic regression, the advice and win-prediction metrics, calibration (expected
+calibration error, temperature scaling) and the figures.
+\textbf{All members}: poster, presentation and this report (step 7).
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
