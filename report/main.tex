@@ -41,19 +41,17 @@
 \maketitle
 
 \begin{abstract}
-In pool, the shot an expert would choose is often a bad bet for a beginner, because a beginner hits the ball less
-precisely. We built a system that looks at a pool table and at how precise the player is, then recommends the shot
-this player is most likely to make and estimates their chance of winning the game. No such dataset exists, so we
-generated one: 325 games of 8-ball between simulated players of three skill levels, played in a physics simulator.
-Every possible shot on each of the 5,757 tables was replayed 16 times with each player's execution noise, which
-gives its success rate. This search is accurate but slow (5.6\,s per table for the three skills). We trained neural networks to imitate
-it, comparing four ways of reading the table: as a flat vector, as an unordered set of balls (DeepSets, Set
-Transformer) and as an image (CNN). The best network, a Set Transformer, recommends shots that go in 7 to 10
-percentage points more often than a geometric rule of thumb, recovers 85\,\% of the search's gain, gives its advice in 0.36\,ms,
-16,000 times faster than labelling a table with the search, and wins 56--59\,\% of full games against the rule of thumb. Telling the network the
-player's skill makes its success estimates 2.5 times more accurate, but changes the recommended shot only on
-about 20\,\% of tables. Predicting the winner is harder: the network only beats a logistic regression once it is
-trained on simulated game endings instead of single game outcomes.
+In pool, a shot that works for an expert may be too difficult for a beginner, who hits the ball less precisely.
+We built a deep learning system that looks at the table and the player's skill, recommends the shot this player is
+most likely to make and predicts their chance of winning. No such dataset exists, so we generated one in a physics
+simulator: 5,757 tables from 325 games of 8-ball between simulated players of three skill levels, where every
+candidate shot was replayed 16 times with each player's execution noise to measure its success rate. This
+simulator search is accurate but slow, so we trained networks to imitate it, comparing four ways of reading the
+table (flat MLP, CNN, DeepSets, Set Transformer). The best, a Set Transformer, improves shot success by 7--10
+percentage points over a geometric rule of thumb, recovers 85\,\% of the search's gain, is about 16,000 times
+faster, and wins 56--59\,\% of full games against the rule of thumb. Skill changes the recommended shot on only
+about 20\,\% of tables but makes success estimates 2.5 times more accurate. Win prediction beats a logistic
+regression only when trained on simulated game endings rather than single game outcomes.
 \end{abstract}
 
 % ------------------------------------------------------------------
@@ -78,7 +76,9 @@ account and be fast enough to give before every shot (we set a budget of 10\,ms 
 \caption{Same table, different advice (a test table, our model's recommendations). \textcolor{exp}{\textbf{Dark}}:
 the shot recommended for an expert, ball 5 into the corner: 100\,\% success for an expert, 13\,\% for a beginner.
 \textcolor{beg!80!black}{\textbf{Light}}: the shot recommended for a beginner, ball 6 into the side pocket: 94\,\%
-success for a beginner. Rates measured with 16 fresh simulated executions.}
+success for a beginner. Rates measured with 16 fresh simulated executions. This is the clearest of the 23 test
+tables (of 480) where the two recommendations differ, both work for an expert and the beginner's is easier for a
+beginner; on most tables the advice does not change (Section~\ref{sec:skill}).}
 \label{fig:example}
 \end{figure}
 
@@ -97,9 +97,8 @@ but they assume a single, expert-level noise model and take seconds per decision
 al.~\cite{archibald2010skill} varied the noise of such agents and showed that skill changes who wins, but did not
 give advice. Augmented-reality assistants~\cite{poolliveaid,sousa2016} draw the path of the shot the player is
 aiming, without choosing it. pix2pockets~\cite{pix2pockets} suggests shots from a single photo, again without
-modelling the player. Win-probability models are standard in other sports, e.g. before every play of an NFL
-game~\cite{lock2014}, but we found none for cue sports. Learned billiards physics~\cite{fragkiadaki2016} predicts
-ball motion in a simplified game, not shot choice. No previous system gives shot advice and win probabilities that
+modelling the player. Win-probability models exist for other sports (e.g.\ the NFL~\cite{lock2014}) but we found none for cue
+sports, and learned billiards physics~\cite{fragkiadaki2016} predicts ball motion, not shot choice. No previous system gives shot advice and win probabilities that
 depend on the player's skill.
 
 \begin{table}[t]
@@ -267,7 +266,7 @@ did not implement; Section~\ref{sec:data-eff} suggests that the pointwise loss i
 \draw[arr] (ctx.east) -| (win.north);
 \draw[arr] (cand.east) -| (shot.south);
 \draw[arr, dashed, accent!85!black] (enc.south) |- ($(shot.south west)+(0,0.18)$);
-\node[font=\footnotesize, text=accent!70!black, align=center, anchor=north] at ($(enc.south)+(0,-0.5)$)
+\node[font=\footnotesize, text=accent!70!black, align=right, anchor=east] at ($(enc.south)+(-0.12,-0.38)$)
   {Set Transformer: candidate\\attends to the balls};
 \end{tikzpicture}}
 \caption{All models share this structure. The encoder turns the balls into a table vector $h$. The win head
@@ -311,11 +310,9 @@ seed played twice with sides swapped.
 
 \subsection{Experiments that did not work or were dropped}
 \label{sec:failed}
-We expected explicit geometry to help, so we first built a message-passing
-network~\cite{gilmer2017} on a graph of the 16 balls and 6 pockets whose edges carry the displacement, the distance
-and the line-of-sight clearance between nodes (552k parameters). It trained 3.5 times slower (32 minutes) and its
-advice was worse than the Set Transformer's (30.0 / 58.7 / 79.8\,\% vs 30.2 / 59.6 / 81.8\,\% for beginner /
-intermediate / expert, seed 0). We dropped it.
+We first tried a graph neural network (message passing~\cite{gilmer2017} over the balls and pockets, with
+line-of-sight edge features). It was slower to train and gave less accurate advice than the Set Transformer, so we
+dropped it; this early experiment is not part of the released code.
 
 Our first win prediction results were negative: on the 32 test games every
 network had a higher log loss (0.76--0.81) than the base rate (0.689), and was over-confident (expected calibration
@@ -342,12 +339,11 @@ measure the value of skill more carefully (Section~\ref{sec:skill}).
 \centering
 \includegraphics[width=\textwidth]{training_loss_curves.pdf}
 \caption{Training dynamics of the loss in Eq.~\eqref{eq:loss}. Solid: validation loss, mean of 3 seeds (band: min to
-max). Dashed: training loss of one Set Transformer run. Left: the shot head of every network converges smoothly, and the Set Transformer's
-training and validation losses stay together (0.426 vs 0.428), just above the floor set by label noise (0.360, the
-entropy of the soft labels). Right: the win head trained on game outcomes overfits. The Set Transformer's training
-loss falls from 0.67 to 0.38 while its validation loss climbs above the base rate; the MLP and the CNN overfit even
-faster. Only DeepSets stays stable. The model-selection rule (lowest total validation loss) therefore keeps an early
-epoch (around 10 for the Set Transformer).}
+max). Dashed: training loss of one Set Transformer run. Left: the shot heads converge smoothly; the Set Transformer's
+training and validation losses stay together (0.426 vs 0.428), just above the label-noise floor (0.360, the entropy
+of the soft labels). Right: the win head trained on game outcomes overfits: the Set Transformer's training loss falls
+from 0.67 to 0.38 while its validation loss climbs above the base rate, the MLP and CNN overfit faster, and only
+DeepSets stays stable. Model selection therefore keeps an early epoch (around 10 for the Set Transformer).}
 \label{fig:loss}
 \end{figure*}
 
@@ -398,7 +394,7 @@ Simulator search & 29.3 & 61.1 & 86.0 & 1,900 \\
 All networks are far below the 10\,ms budget (Table~\ref{tab:advice}). For one skill, the Set Transformer takes
 0.36\,ms per table on one CPU thread (median, feature construction included). Labelling a table with the search
 for the three skills takes 5.6\,s, about 16,000 times longer; for the same single skill the search takes 1.9\,s, a
-factor of about 5,000. The search was timed on 25 test tables with 17.8 candidates on average.
+factor of about 5,000.
 
 \subsection{Full games}
 Better single shots should win more games, but this is not guaranteed: our labels ignore where the cue ball stops.
@@ -512,51 +508,48 @@ Set Transformer, rollout labels & \textbf{0.604} \\
 
 \textbf{Compared with our expectations.} Our proposal set four goals. The best network beats the heuristic at every
 skill level, in well under 10\,ms: met, and confirmed by full games. Skill-aware advice was expected to beat
-skill-agnostic advice by more than 2 standard errors: only for experts, and only just; the clear benefit of skill is
-in the probabilities rather than in the choice of shot. Win probabilities were expected to beat logistic
-regression: only with rollout labels, and by a small margin. Two results surprised us. Label noise matters much less
-than we feared (4 replays are as good as 16), and the main obstacle for win prediction was the evaluation (a 32-game
-test set) and the label, not the network.
-
-Treating the table as a set mattered more than model size: DeepSets and
-the Set Transformer beat the MLP by up to 6\pp\ for experts with fewer or similar parameters, and the geometric
-graph network did not beat them despite hand-built line-of-sight features. The evaluation protocol mattered as
-much as the models. Evaluating advice with fresh replays and
-paired comparisons was essential: scoring the search on its own labels would have overstated it, and without
-paired comparisons the differences between set models would have been hidden in table-to-table variance. Shared
-heads let one model answer both questions for any skill in one pass. To our knowledge this is the first system that conditions pool shot advice and win
-probabilities on the player's own skill, and the first comparison of set models, CNNs and flat networks on pool
-tables. The full-game results show that the advice carries over from single shots to winning games.
+skill-agnostic advice by more than 2 standard errors: only for experts, and only just. Win probabilities were
+expected to beat logistic regression: only with rollout labels, and by a small margin. Three lessons stand out.
+\emph{Fast and effective}: set models approach the simulator search while giving advice in real time; treating the
+table as a set mattered more than model size (DeepSets and the Set Transformer beat the MLP by up to 6\pp\ for
+experts with fewer or similar parameters). \emph{Skill matters differently than expected}: it modestly affects
+the choice of shot but strongly improves the success estimates. \emph{Better labels matter}: rollout labels improved
+win prediction more than model complexity did, while noise in the shot labels mattered less than we feared (4
+replays are as good as 16). The evaluation protocol mattered as much as the models: fresh replays keep the search
+from being scored on its own labels, and paired comparisons reveal differences that table-to-table variance would
+hide. To our knowledge this is the first system that conditions pool shot advice and win probabilities on the
+player's own skill.
 
 \textbf{Implications.} A cheap network can stand in for an expensive, noise-aware simulator search, and noisy
 simulated labels are enough to train it. The same recipe (simulate with the agent's own noise, then distil) applies
-to other settings where one must act under one's own imprecision. These conclusions have clear limits. Gaussian noise is a stand-in for how humans miss; real beginners also misjudge the table. The
-rules are simplified, every result is in simulation, and our labels only value pocketing the current ball, not
-position for the next shot.
+to other settings where one must act under one's own imprecision.
 
-\textbf{Future work.} (1) A richer action space (safety shots, spin, bank shots), where we expect skill to change
-the best shot much more often. (2) Labels that include cue-ball position, e.g. a short search over the next shot.
-(3) Estimating a real player's noise from a few observed shots, then a camera pipeline~\cite{pix2pockets} to give
-advice on a real table. (4) More games, mainly for win prediction, which is limited by the number of games rather
-than tables.
+\textbf{Limitations and remaining challenges.} Everything is in simulation; no real player has used the advice.
+Skill is independent Gaussian noise, but real players miss systematically and beginners also misjudge the table.
+The rules are simplified (no safety, bank or called shots), which keeps the candidate set small and is probably
+why skill so rarely changes the best shot. The labels ignore where the cue ball stops. Win prediction rests on
+only 325 games, so its gains are small and uncertain. The search was timed on 25 tables with more candidates
+than average (17.8 vs 8.9), so the speed-up factor is approximate.
+
+\textbf{Future work} follows from these limits: safety and bank shots and spin, where we expect skill to change
+the best shot more often; labels that include cue-ball position; more games for win prediction; and estimating a
+real player's noise from a few shots, with a camera pipeline~\cite{pix2pockets}, to give advice on a real table.
 
 % ------------------------------------------------------------------
 \section*{Code Availability}
-All code, the simulated dataset, trained models, every result behind this report and notebooks that reproduce each
-number are available at \url{https://github.com/AriPrez/skill-aware-pool}.
+All code, the simulated dataset, trained models, the results behind every table and figure, and notebooks that
+reproduce them are available at \url{https://github.com/AriPrez/skill-aware-pool}.
 
 \section*{Group Member Roles}
 We split the work along the seven steps of our proposal.
-\textbf{Yuri Ishitoya}: simulation and data pipeline, skill model and skill-dependence analysis (steps 1, 2 and 4):
-the 8-ball game and noisy shot execution on pooltool, candidate generation and labelling, the pilot that set the
-three noise levels, dataset generation and splits, and the analysis of how much advice depends on skill
-(Section~\ref{sec:skill}).
-\textbf{Ari Prezerowitz}: model architectures, training and skill-aware heads (steps 3, 4 and 6): the four table
-encoders, the shared win and shot heads with and without the skill input, and the training procedure.
-\textbf{Arjun Naik}: baselines, shot and win-probability evaluation, calibration and figures (steps 2 and 5): the
-geometric heuristic and logistic regression, the advice and win-prediction metrics, calibration (expected
-calibration error, temperature scaling) and the figures.
-\textbf{All members}: poster, presentation and this report (step 7).
+\textbf{Yuri Ishitoya} (steps 1, 2, 4): the 8-ball game and noisy shot execution on pooltool, candidate generation
+and labelling, the pilot that set the noise levels, dataset generation and splits, and the skill-dependence
+analysis (Section~\ref{sec:skill}).
+\textbf{Ari Prezerowitz} (steps 3, 4): the four table encoders, the shared win and shot heads with and without the
+skill input, and the training procedure.
+\textbf{Arjun Naik} (steps 2, 5): the heuristic and logistic-regression baselines, the advice and win-prediction
+metrics, calibration (ECE, temperature scaling) and the figures.
+\textbf{All members} (step 7): poster, presentation and this report.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

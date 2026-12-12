@@ -40,5 +40,6 @@ for s in 3 4; do
   for a in DeepSets SetTransformer; do $PY scripts/04_train.py --arch $a --seed $s $F; done
 done
 $PY scripts/12_followup_summary.py
+$PY scripts/14_calibration.py
 
 $PY scripts/13_figures.py

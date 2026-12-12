@@ -22,6 +22,7 @@ day for the rollouts.
 | `11_unseen_skill_labels.py` | `data/` | `results/followup/skill_labels.jsonl` |
 | `12_followup_summary.py` | `results/followup/` | `results/followup/summary.json` |
 | `13_figures.py` | `results/` | `figures/` |
+| `14_calibration.py` | `data/`, `results/models/` | `results/calibration.json` |
 
 `04_train.py --help` lists the training options. The ones used for the poster:
 
